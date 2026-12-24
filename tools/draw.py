@@ -4,6 +4,7 @@ import random, sys
 from pathlib import Path
 
 mode = sys.argv[1]
+pet = "--pet" in sys.argv
 wet = mode in ("rain", "storm", "drizzle")
 snow = mode == "snow"
 clear = mode == "clear"
@@ -528,6 +529,8 @@ def cat(t):
     h = "553055"
     r = "ff9858"
     x, y = 395, 148
+    if pet:
+        y += round(sin((t % 24) * pi / 12))
     rows = [
         "r             r ",
         "rn           nr ",
@@ -566,8 +569,45 @@ def cat(t):
                         "y": n if t in (12, 13, 52, 53, 108, 109) else "ffde72",
                     }[s],
                 )
+    if pet:
+        # Happy eyes, pink cheeks and a swaying tail.
+        b(x + 6, y - 29, 23, 6, n)
+        for u in (x + 9, x + 21):
+            b(u, y - 27, 6, 2, "ffdc84")
+            b(u + 1, y - 28, 4, 1, "ffdc84")
+            b(u + 2, y - 26, 2, 1, n)
+            b(u - 1, y - 23, 5, 2, "ec6782")
+        for j in range(3):
+            phase = (t + j * 16) % 48
+            hx = (380, 435, 368)[j] + round(2 * sin(phase * pi / 12))
+            hy = 119 - 8 * j - phase // 2
+            if phase < 42:
+                scale = 2 if 6 <= phase < 34 else 1
+                for v, row in enumerate(
+                    [".xx.xx.", "xxxxxxx", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."]
+                ):
+                    for k, c in enumerate(row):
+                        if c == "x":
+                            b(
+                                hx + (k - 3) * scale,
+                                hy + (v - 3) * scale,
+                                scale,
+                                scale,
+                                "ffebc1" if (v, k) == (1, 1) else "ff527b",
+                            )
+        # A little paw strokes the top of the head, underneath the umbrella.
+        u = x + 10 + round(5 * sin((t % 24) * pi / 12))
+        v = y - 41
+        b(u + 3, v - 6, 7, 5, "af3858")
+        b(u + 2, v - 5, 9, 2, "ff7768")
+        b(u, v - 3, 13, 4, "ffbd8b")
+        b(u + 2, v - 4, 9, 2, "ffe4ac")
+        for k in (1, 5, 9):
+            b(u + k, v, 3, 2, "ffd09e")
     for i in range(27):
         z = int(4 * sin(i / 8 + 2 * pi * t / 48) * i / 27)
+        if pet:
+            z = round((i / 26) ** 2 * (-13 + 6 * sin((t % 36) * pi / 18)))
         b(x + 22 + i, y - 4 + int(8 * sin(i / 13)) + z, 3, 4, n)
 
 
@@ -752,7 +792,7 @@ frames = [
     scaled(draw(t).quantize(palette=palette, dither=Image.Dither.NONE))
     for t in range(144)
 ]
-file = root / "assets" / (mode + ".gif")
+file = root / "assets" / (mode + ("-pet" if pet else "") + ".gif")
 frames[0].save(
     file,
     save_all=True,

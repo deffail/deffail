@@ -55,6 +55,13 @@ class Tests(TestCase):
                         Path(__file__).resolve().parents[1] / "assets" / f"{name}.gif"
                     ).read_bytes()
                 )
+                (assets / f"{name}-pet.gif").write_bytes(
+                    (
+                        Path(__file__).resolve().parents[1]
+                        / "assets"
+                        / f"{name}-pet.gif"
+                    ).read_bytes()
+                )
             git("add", "assets")
             git(
                 "-c",
@@ -86,6 +93,10 @@ class Tests(TestCase):
                 self.assertEqual(
                     git("rev-parse", sha + ":city.gif"),
                     git("rev-parse", f"main:assets/{name}.gif"),
+                )
+                self.assertEqual(
+                    git("rev-parse", sha + ":pet.gif"),
+                    git("rev-parse", f"main:assets/{name}-pet.gif"),
                 )
                 if previous:
                     self.assertEqual(sha == previous[0], name == previous[1])

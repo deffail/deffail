@@ -123,16 +123,21 @@ def git(*args, stdin=None):
 
 
 def publish(name):
-    """Reuse an existing GIF blob. Never write to the checked-out branch."""
+    """Publish both GIFs atomically. Never write to the checked-out branch."""
     if name not in SCENES:
         raise ValueError(name)
     blob = git("rev-parse", "--verify", f"HEAD:assets/{name}.gif")
-    tree = git("mktree", "-z", stdin=f"100644 blob {blob}\tcity.gif\0")
+    pet = git("rev-parse", "--verify", f"HEAD:assets/{name}-pet.gif")
+    tree = git(
+        "mktree",
+        "-z",
+        stdin=f"100644 blob {blob}\tcity.gif\0" + "100644 blob " + pet + "\tpet.gif\0",
+    )
     parent = []
     if git("ls-remote", "--heads", "origin", BRANCH):
         git("fetch", "--no-tags", "--depth=1", "origin", BRANCH)
         old = git("rev-parse", "FETCH_HEAD")
-        if git("ls-tree", "--name-only", old) != "city.gif":
+        if git("ls-tree", "--name-only", old) not in ("city.gif", "city.gif\npet.gif"):
             raise RuntimeError(
                 "Unexpected content on profile-weather. Refusing to modify it."
             )
