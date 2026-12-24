@@ -8,12 +8,24 @@ import weather
 
 
 class Tests(TestCase):
+    def test_drizzle(self):
+        rows = [
+            dict(icaoId=id, obsTime=5000, cover="OVC", rawOb="OVC TEMPO -FZDZ")
+            for id in ("UUEE", "UUDD")
+        ]
+        self.assertEqual(weather.corroborate(rows, 5200), "clouds")
+        self.assertEqual(weather.corroborate(rows, 9000), "drizzle")
+        self.assertEqual(weather.corroborate(rows[:1], 5200), "drizzle")
+        rows[1]["wxString"] = "-FZDZ"
+        self.assertEqual(weather.corroborate(rows, 5200), "drizzle")
+
     def test_select(self):
         for code, name in [
             (0, "clear"),
             (3, "clouds"),
             (45, "fog"),
-            (53, "rain"),
+            (53, "drizzle"),
+            (63, "rain"),
             (75, "snow"),
             (99, "storm"),
         ]:

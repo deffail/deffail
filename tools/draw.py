@@ -4,7 +4,7 @@ import random, sys
 from pathlib import Path
 
 mode = sys.argv[1]
-wet = mode in ("rain", "storm")
+wet = mode in ("rain", "storm", "drizzle")
 snow = mode == "snow"
 clear = mode == "clear"
 profiles = {
@@ -14,6 +14,7 @@ profiles = {
     "fog": ("201939", "383357", "74658b", "a5839e", "ce9aa4", "f7bd98", "694778"),
     "snow": ("0b1434", "162c5a", "33548b", "5b88af", "a999bc", "fbac9a", "6e5682"),
 }
+profiles["drizzle"] = profiles["rain"]
 R = random.Random(67)
 ri = R.randint
 W, H = 512, 232
@@ -611,6 +612,11 @@ if wet:
 def weather(t, near):
     if wet or snow:
         for i, (x, y, z, a) in enumerate(particles):
+            if mode == "drizzle":
+                if i < 55 and not near:
+                    p = (y + t * (2 + z) * (H + 24) / 144) % (H + 24)
+                    b(int(x - p * 0.12) % W, int(p) - TOP - 10, 1, 1 + z // 2, "928eae")
+                continue
             if (z == 3) != near:
                 continue
             if snow:
@@ -637,7 +643,7 @@ def weather(t, near):
                     yy + 3 + z,
                     ["514a83", "7372a6", "838bc3", "a4b9e8"][z],
                 )
-    if wet and near:
+    if wet and near and mode != "drizzle":
         for i in range(21):
             k = (i * 17 + t) % 12
             if k < 3:

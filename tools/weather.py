@@ -11,13 +11,14 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = "https://api.open-meteo.com/v1/forecast?latitude=55.75&longitude=37.62&current=weather_code&timeformat=unixtime"
+URL = "https://api.open-meteo.com/v1/forecast?latitude=55.75&longitude=37.62&current=weather_code,precipitation&timeformat=unixtime"
 BRANCH = "refs/heads/profile-weather"
 SCENES = {
     "clear": {0, 1},
     "clouds": {2, 3},
     "fog": {45, 48},
-    "rain": {51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82},
+    "drizzle": {51, 53, 55, 56, 57, 61, 66, 80},
+    "rain": {63, 65, 67, 81, 82},
     "snow": {71, 73, 75, 77, 85, 86},
     "storm": {95, 96, 99},
 }
@@ -38,6 +39,39 @@ def select(current, now):
     return scene(current["weather_code"])
 
 
+METAR_URL = "https://aviationweather.gov/api/data/metar?ids=UUEE,UUDD,UUWW&format=json"
+
+
+def corroborate(reports, now):
+    # Only current weather counts, never TEMPO or other forecast groups.
+    recent = {}
+    for row in reports:
+        if not isinstance(row, dict):
+            continue
+        station = row.get("icaoId")
+        stamp = row.get("obsTime")
+        if (
+            station not in ("UUEE", "UUDD", "UUWW")
+            or type(stamp) != int
+            or not -300 <= now - stamp <= 2700
+        ):
+            continue
+        if not row.get("rawOb") or not row.get("cover"):
+            continue
+        if station not in recent or stamp > recent[station][0]:
+            recent[station] = (stamp, str(row.get("wxString") or ""))
+    print("Recent observations:", recent)
+    if len(recent) < 2:
+        return "drizzle"
+    if any(
+        code in wx
+        for _, wx in recent.values()
+        for code in ("RA", "DZ", "SN", "PL", "SG", "GR", "GS")
+    ):
+        return "drizzle"
+    return "clouds"
+
+
 def fetch():
     request = Request(
         URL, headers={"User-Agent": "deffail-profile/1.0", "Cache-Control": "no-cache"}
@@ -50,6 +84,23 @@ def fetch():
         if os.getenv("GITHUB_ACTIONS") != "true" and response.headers.get("Date"):
             now = parsedate_to_datetime(response.headers["Date"]).timestamp()
     name = select(current, now)
+    if name == "drizzle":
+        mm = current.get("precipitation")
+        if mm == 0:
+            name = "clouds"
+        elif mm is None or mm <= 0.1:
+            try:
+                req = Request(
+                    METAR_URL,
+                    headers={
+                        "User-Agent": "deffail-profile/1.0 (github.com/deffail/deffail)"
+                    },
+                )
+                with urlopen(req, timeout=10) as response:
+                    name = corroborate(json.load(response), now)
+            except (OSError, ValueError, TypeError):
+                print("No station data; using model drizzle")
+    print("Precipitation (mm per interval):", current.get("precipitation"))
     print(
         datetime.fromtimestamp(current["time"], timezone.utc).isoformat(),
         "WMO",

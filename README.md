@@ -3,8 +3,8 @@
 <details>
 <summary>Погладить кота</summary>
 
-> Ты нарисовал город, пустил поезд и подключил метеосводку, лишь бы не писать «Привет, я deffail».
+<img src="./assets/pet.gif" width="336" alt="Кот закрывает глаза от удовольствия и мурчит. Над ним появляются сердечки.">
 
 </details>
 
-<sub>Погода по данным [Open-Meteo](https://open-meteo.com/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Как это работает](https://github.com/deffail/deffail/blob/main/WEATHER.md)</sub>
+<sub>Погода по данным [METAR](https://aviationweather.gov/data/metar/) и [Open-Meteo](https://open-meteo.com/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Как это работает](https://github.com/deffail/deffail/blob/main/WEATHER.md)</sub>
