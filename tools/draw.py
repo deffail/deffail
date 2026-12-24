@@ -4,7 +4,11 @@ import random, sys
 from pathlib import Path
 
 mode = sys.argv[1]
-pet = "--pet" in sys.argv
+period = sys.argv[2]
+phase = float(sys.argv[3]) % 360
+night = period == "night"
+cycle = 288 if night else 144
+
 wet = mode in ("rain", "storm", "drizzle")
 snow = mode == "snow"
 clear = mode == "clear"
@@ -58,6 +62,30 @@ stops = [
 ]
 if not clear:
     stops = list(zip([p[0] for p in stops], profiles[mode]))
+# The sun stays low at the edges of the day. The moon's lit limb
+# faces right while waxing, left while waning (northern hemisphere).
+palettes = {
+    "dawn": "211d4d 584576 a96893 f68d95 ffbe90 ffd098 743e6a",
+    "day": "0c244e 104570 207497 499caf 8fcaba f5c992 444875",
+    "night": "070922 10173f 1d275b 313375 604487 99528c 36275e",
+}
+if period != "evening":
+    colors = palettes[period].split()
+    if not clear:
+        strength = {
+            "clouds": 0.21,
+            "fog": 0.47,
+            "snow": 0.36,
+            "rain": 0.38,
+            "storm": 0.51,
+            "drizzle": 0.33,
+        }[mode]
+        colors = [
+            mix(base, weather, strength)
+            for base, weather in zip(colors, profiles[mode])
+        ]
+    profiles[mode] = colors
+    stops = [(pos, color) for (pos, _), color in zip(stops, colors)]
 stops.insert(0, (-TOP, mix("060820", stops[0][1], 0.32)))
 for (y, c), (z, e) in zip(stops, stops[1:]):
     for i in range(y, z):
@@ -69,7 +97,7 @@ for radius, c, div in [
     (35, "ffca87", 0.47),
     (30, "ffeda4", 1),
 ]:
-    if not clear:
+    if not clear or period != "evening":
         continue
     for y in range(-radius, radius + 1):
         u = int(sqrt(radius**2 - y**2))
@@ -83,10 +111,10 @@ for radius, c, div in [
 for i in range(125):
     x, y = ri(0, W - 1), ri(-TOP, 51)
     c = R.choice(["ffafab", "c088d5", "f7e6cc", "986ab9"])
-    if clear:
+    if clear and period in ("night", "evening"):
         dot(x, y, c)
 
-if clear or snow:
+if (clear or snow) and period in ("night", "evening"):
     night_rng = random.Random(408)
     for i in range(90):
         dot(
@@ -117,7 +145,7 @@ for x, y, l, h, c, e in [
     (254, 84, 66, 8, "f17c84", "ffb36b"),
     (414, 83, 98, 11, "c75c88", "ff9882"),
 ]:
-    if clear:
+    if clear and period == "evening":
         cloud(x, y, l, h, c, e)
     else:
         base = profiles[mode][0 if y < 35 else 1 if y < 63 else 2]
@@ -145,7 +173,7 @@ if not clear:
             x, y, l, h, mix("060820", colors[0], 0.6), mix(colors[0], colors[2], 0.38)
         )
     R.setstate(saved)
-    if mode in ("clouds", "snow"):
+    if period == "evening" and mode in ("clouds", "snow"):
         for y in range(-22, 23):
             k = int(sqrt(22**2 - y**2))
             if y not in range(1, 6) and y not in range(13, 17):
@@ -157,11 +185,54 @@ if not clear:
                     mix("e4ecff" if snow else "ffd698", colors[4], (y + 22) / 50),
                 )
 
+if period != "evening" and mode in ("clear", "clouds", "snow"):
+    cx, cy, radius = {
+        "dawn": (353, 87, 27),
+        "day": (358, 28, 21),
+        "night": (359, 31, 22),
+    }[period]
+    haze = {"clear": 1, "clouds": 0.68, "snow": 0.43}[mode]
+    for ring, amount in [(16, 0.07), (9, 0.13), (4, 0.21), (0, 1)]:
+        r = radius + ring
+        for dy in range(-r, r + 1):
+            w = int(sqrt(r * r - dy * dy))
+            base = "%02x%02x%02x" % bg.getpixel((cx, TOP + cy + dy))
+            lit = "fff1c8" if period == "dawn" else ("b8f5ff" if night else "fff4c9")
+            if ring:
+                power = (1 - cos(radians(phase))) / 2 if night else 1
+                b(cx - w, cy + dy, 2 * w + 1, 1, mix(base, lit, amount * haze * power))
+            elif night:
+                cut = round(w * cos(radians(phase)))
+                b(cx - w, cy + dy, 2 * w + 1, 1, mix(base, "1b2352", 0.7))
+                b(
+                    cx + (cut if phase <= 180 else -w),
+                    cy + dy,
+                    w - cut,
+                    1,
+                    mix(base, lit, haze),
+                )
+            elif period == "day" or dy not in (7, 13, 14, 19, 20):
+                b(cx - w, cy + dy, 2 * w + 1, 1, mix(base, lit, haze))
+    if not clear:
+        saved = R.getstate()
+        cloud(cx - 34, cy + 9, 57, 6, profiles[mode][2], profiles[mode][3])
+        R.setstate(saved)
 ink = "110f27"
 deep = "20183c"
 lav = "764589"
 peach = "ffa375"
 pink = "ff6480"
+
+
+lights = random.Random(44)
+
+
+def pane(original):
+    if period == "evening":
+        return original
+    if lights.random() < {"dawn": 0.21, "day": 0.045, "night": 0.42}[period]:
+        return lights.choice(["ffe2a0", "ff9365", "ff6882", "71d5ed"])
+    return {"day": "38628c", "night": "272453", "dawn": "513d70"}[period]
 
 
 def buildings(level, lo, hi, minw, maxw, c1, c2, c3):
@@ -178,12 +249,20 @@ def buildings(level, lo, hi, minw, maxw, c1, c2, c3):
         for j in range(y + 4, 143, 5):
             for i in range(x + 2, x + w - 2, 4):
                 if ri(0, 4) <= 1:
-                    b(i, j, ri(1, 3), 2, R.choice([c3, c3, c2, peach]))
+                    b(i, j, ri(1, 3), 2, pane(R.choice([c3, c3, c2, peach])))
         x += w + ri(0, 3)
 
 
-buildings(0, 89, 108, 6, 16, "b45a86", "db7385", "fc967b")
-buildings(1, 98, 121, 11, 25, "6c427d", "88528b", "eb8491")
+if period == "evening":
+    distant = ["b45a86", "db7385", "fc967b", "6c427d", "88528b", "eb8491"]
+else:
+    distant = {
+        "night": "423874 53447e b166a0 302960 433370 6e618f",
+        "day": "446690 5687a3 83b4cb 324371 3c5a85 55a0b6",
+        "dawn": "aa6480 d68288 fa9677 573e70 81507a cc7994",
+    }[period].split()
+buildings(0, 89, 108, 6, 16, *distant[:3])
+buildings(1, 98, 121, 11, 25, *distant[3:])
 if not clear:
     coat = Image.new("RGB", (W, H), "#" + profiles[mode][2])
     bg = Image.blend(bg, coat, 0.28 if mode != "fog" else 0.45)
@@ -202,7 +281,13 @@ def tower(x, y, w, c, s):
         b(x + 3, j, w - 5, 2, deep)
         for i in range(x + 4, x + w - 3, 4):
             if ri(0, 2):
-                b(i, j, ri(1, 3), 2, R.choice([lav, lav, s, peach, pink, "ffe29c"]))
+                b(
+                    i,
+                    j,
+                    ri(1, 3),
+                    2,
+                    pane(R.choice([lav, lav, s, peach, pink, "ffe29c"])),
+                )
 
 
 tower(421, 62, 23, "442968", "8d4885")
@@ -316,7 +401,7 @@ for x in [9, 40, 71, 102, 133, 164]:
     b(x + 2, 130, 20, 30, "342045")
     for i in range(2):
         for j in range(3):
-            c = R.choice(["f99b65", "502b56", "ad4665", "3a248f"])
+            c = pane(R.choice(["f99b65", "502b56", "ad4665", "3a248f"]))
             b(x + 3 + i * 10, 131 + j * 10, 8, 8, c)
             if c == "f99b65":
                 b(x + 3 + i * 10, 131 + j * 10, 8, 2, "ffce85")
@@ -330,9 +415,9 @@ for x in (40, 113, 184, 254):
     b(x, 92, 3, 26, ink)
     ln(x, 96, x + 21, 116, ink)
     ln(x - 16, 116, x, 98, ink)
-b(30, 99, 264, 3, ink)
-b(30, 100, 264, 1, "a13e66")
-b(30, 106, 264, 1, ink)
+b(30, 99, 271, 3, ink)
+b(30, 100, 271, 1, "a13e66")
+b(30, 106, 271, 1, ink)
 glyph = {
     "d": [
         "000011",
@@ -415,7 +500,7 @@ for x, y, w in [
     (256, 40, 12),
 ]:
     b(x, y, w, 1, "fffde1")
-b(273, 87, 21, 11, ink)
+b(271, 86, 30, 12, ink)
 
 
 def wire(x, y, X, Y, sag, c):
@@ -529,8 +614,6 @@ def cat(t):
     h = "553055"
     r = "ff9858"
     x, y = 395, 148
-    if pet:
-        y += round(sin((t % 24) * pi / 12))
     rows = [
         "r             r ",
         "rn           nr ",
@@ -569,45 +652,8 @@ def cat(t):
                         "y": n if t in (12, 13, 52, 53, 108, 109) else "ffde72",
                     }[s],
                 )
-    if pet:
-        # Happy eyes, pink cheeks and a swaying tail.
-        b(x + 6, y - 29, 23, 6, n)
-        for u in (x + 9, x + 21):
-            b(u, y - 27, 6, 2, "ffdc84")
-            b(u + 1, y - 28, 4, 1, "ffdc84")
-            b(u + 2, y - 26, 2, 1, n)
-            b(u - 1, y - 23, 5, 2, "ec6782")
-        for j in range(3):
-            phase = (t + j * 16) % 48
-            hx = (380, 435, 368)[j] + round(2 * sin(phase * pi / 12))
-            hy = 119 - 8 * j - phase // 2
-            if phase < 42:
-                scale = 2 if 6 <= phase < 34 else 1
-                for v, row in enumerate(
-                    [".xx.xx.", "xxxxxxx", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."]
-                ):
-                    for k, c in enumerate(row):
-                        if c == "x":
-                            b(
-                                hx + (k - 3) * scale,
-                                hy + (v - 3) * scale,
-                                scale,
-                                scale,
-                                "ffebc1" if (v, k) == (1, 1) else "ff527b",
-                            )
-        # A little paw strokes the top of the head, underneath the umbrella.
-        u = x + 10 + round(5 * sin((t % 24) * pi / 12))
-        v = y - 41
-        b(u + 3, v - 6, 7, 5, "af3858")
-        b(u + 2, v - 5, 9, 2, "ff7768")
-        b(u, v - 3, 13, 4, "ffbd8b")
-        b(u + 2, v - 4, 9, 2, "ffe4ac")
-        for k in (1, 5, 9):
-            b(u + k, v, 3, 2, "ffd09e")
     for i in range(27):
         z = int(4 * sin(i / 8 + 2 * pi * t / 48) * i / 27)
-        if pet:
-            z = round((i / 26) ** 2 * (-13 + 6 * sin((t % 36) * pi / 18)))
         b(x + 22 + i, y - 4 + int(8 * sin(i / 13)) + z, 3, 4, n)
 
 
@@ -696,12 +742,14 @@ def weather(t, near):
 
 
 def draw(t):
+    railway = t % cycle
+    t = t % 144
     im = bg.copy()
     target(im)
     for i, (x, y) in enumerate(
         [(55, -12), (183, 22), (327, 34), (379, 17), (133, -6), (263, 39), (101, 13)]
     ):
-        if not clear:
+        if not clear or period not in ("night", "evening"):
             continue
         a = (t + i * 13) % 48
         if a < 11:
@@ -710,7 +758,7 @@ def draw(t):
             b(x, y - q, 1, 1 + q * 2, "fff4ca")
         else:
             dot(x, y, "ffb8ad")
-    if clear and t in range(28, 41):
+    if clear and period in ("night", "evening") and t in range(28, 41):
         a = t - 28
         for i in range(min(25, 4 * a, 4 * (13 - a))):
             dot(
@@ -746,15 +794,28 @@ def draw(t):
             [(u, v + TOP) for u, v in [(345, 47), (329, 53), (327, 61), (315, 69)]],
             "#" + c,
         )
-    train(t)
-    train(t - 144)
+    if period in ("day", "dawn") and mode in ("clear", "clouds", "fog"):
+        for i in range(5):
+            x = (t * 4 + 33 * i + 120) % 576 - 32
+            y = 10 + round(6 * sin(2 * pi * t / 72 + i)) + abs(i - 2) * 5
+            wing = round(2 * sin((t % 12) * pi / 6 + i))
+            for side in (-1, 1):
+                ln(x, y, x + side * 3, y - 1 + wing, ink)
+        if period == "day":
+            for i in range(4):
+                x, y = [(424, 63), (278, 83), (15, 77), (476, 52)][i]
+                if (t + 36 * i) % 144 < 7:
+                    b(x - 2, y, 6, 1, "fffbd5")
+                    b(x, y - 2, 1, 6, "fffbd5")
+    train(railway)
+    train(railway - cycle)
     river(im, t)
     weather(t, False)
     im.paste(fg, mask=fg)
     target(im)
     if t % 24 < 15:
-        b(274, 89, 17, 5, "ff8757")
-        b(274, 89, 17, 2, "ffcf74")
+        b(273, 88, 26, 6, "ff8757")
+        b(273, 88, 26, 2, "ffcf74")
     if wet:
         b(410, 90, 2, 30, "110f27")
         b(411, 92, 1, 21, "cf7693")
@@ -771,8 +832,33 @@ def draw(t):
         for j in range(6):
             offset = round(sin((t + x) % 24 * pi / 12 - j * 0.9))
             dot(x + offset, 181 - j, "ffdb94" if j < 4 else "df7963")
-    cat(t)
-    if snow:
+    if night:
+        # A curled cat with a breathing back and a tucked tail.
+        rise = round(sin((t % 48) * pi / 24))
+        for j in range(15 + rise):
+            w = int(20 * sqrt(1 - ((j - 14 - rise) / (15 + rise)) ** 2))
+            b(414 - w, 133 - rise + j, w * 2 + 1, 1, "0b0a20")
+            b(414 - w, 133 - rise + j, 2, 1, "b87371")
+        for j in range(6):
+            b(391, 126 + j, 1 + j, 1, "f29268")
+            b(410 - j, 126 + j, j + 1, 1, ink)
+        b(391, 132, 20, 13, ink)
+        b(391, 132, 1, 12, "ff965a")
+        for x in (395, 404):
+            b(x, 139, 4, 1, "ffd67c")
+            dot(x + 4, 138, "ffd67c")
+        b(393, 145, 38, 3, "36203b")
+        b(403, 145, 10, 2, "8e4860")
+        for i in range(2):
+            q = (t + i * 24) % 48
+            x, y = 389 - q // 6, 122 - q // 3
+            if q < 39:
+                b(x, y, 4, 1, "c9ccff")
+                b(x, y + 3, 4, 1, "c9ccff")
+                ln(x + 3, y, x, y + 3, "c9ccff")
+    else:
+        cat(t)
+    if snow and not night:
         b(400, 128, 20, 3, "b6214c")
         b(399, 128, 18, 2, "ff674f")
         b(401, 130, 4, 7, "ec3449")
@@ -785,14 +871,13 @@ def scaled(im):
     return im.resize((W * 2, H * 2), Image.Resampling.NEAREST)
 
 
-root = Path(__file__).resolve().parents[1]
-assert draw(0).tobytes() == draw(144).tobytes()
+assert draw(0).tobytes() == draw(cycle).tobytes()
 palette = draw(33).quantize(colors=200)
 frames = [
     scaled(draw(t).quantize(palette=palette, dither=Image.Dither.NONE))
-    for t in range(144)
+    for t in range(cycle)
 ]
-file = root / "assets" / (mode + ("-pet" if pet else "") + ".gif")
+file = Path(sys.argv[4])
 frames[0].save(
     file,
     save_all=True,

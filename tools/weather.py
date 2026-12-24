@@ -2,10 +2,12 @@
 
 import argparse
 import json
-import os
+import sys
+import tempfile
+import astronomy as astro
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -72,17 +74,61 @@ def corroborate(reports, now):
     return "clouds"
 
 
+MSK = timezone(timedelta(hours=3), "MSK")
+MOSCOW = astro.Observer(55.75, 37.62, 150)
+
+
+def to_astro(instant):
+    utc = instant.astimezone(timezone.utc)
+    return astro.Time.Make(
+        utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second
+    )
+
+
+def sun_times(local):
+    start = to_astro(
+        local.astimezone(MSK).replace(hour=0, minute=0, second=0, microsecond=0)
+    )
+
+    def event(direction):
+        t = astro.SearchRiseSet(astro.Body.Sun, MOSCOW, direction, start, 1)
+        return t.Utc().replace(tzinfo=timezone.utc).astimezone(MSK)
+
+    return event(astro.Direction.Rise), event(astro.Direction.Set)
+
+
+def sky(instant):
+    if instant.tzinfo is None:
+        raise ValueError("Timezone required")
+    local = instant.astimezone(MSK)
+    rise, setting = sun_times(local)
+    short, long = timedelta(minutes=45), timedelta(minutes=90)
+    if rise - short <= local < rise + long:
+        period = "dawn"
+    elif rise + long <= local < setting - long:
+        period = "day"
+    elif setting - long <= local < setting + short:
+        period = "evening"
+    else:
+        period = "night"
+    phase = round(astro.MoonPhase(to_astro(instant))) % 360
+    return period, phase
+
+
 def fetch():
     request = Request(
         URL, headers={"User-Agent": "deffail-profile/1.0", "Cache-Control": "no-cache"}
     )
     with urlopen(request, timeout=15) as response:
         current = json.load(response)["current"]
-        # The scheduled job always uses its own clock. Local previews can run
-        # on machines with skewed clocks. Prefer the API date there.
+        # Validate the model against the provider's clock, never use it for the sky.
         now = time.time()
-        if os.getenv("GITHUB_ACTIONS") != "true" and response.headers.get("Date"):
+        if response.headers.get("Date"):
             now = parsedate_to_datetime(response.headers["Date"]).timestamp()
+            if abs(now - time.time()) > 3600:
+                print("Warning: provider clock differs from local UTC")
+        if int(response.headers.get("Age", "0")) > 3600:
+            raise ValueError("Expired weather response")
     name = select(current, now)
     if name == "drizzle":
         mm = current.get("precipitation")
@@ -122,17 +168,26 @@ def git(*args, stdin=None):
     ).stdout.strip()
 
 
-def publish(name):
-    """Publish both GIFs atomically. Never write to the checked-out branch."""
-    if name not in SCENES:
+def render(name, period, phase, path):
+    if name not in SCENES or period not in ("day", "night", "dawn", "evening"):
         raise ValueError(name)
-    blob = git("rev-parse", "--verify", f"HEAD:assets/{name}.gif")
-    pet = git("rev-parse", "--verify", f"HEAD:assets/{name}-pet.gif")
-    tree = git(
-        "mktree",
-        "-z",
-        stdin=f"100644 blob {blob}\tcity.gif\0" + "100644 blob " + pet + "\tpet.gif\0",
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools/draw.py"),
+            name,
+            period,
+            str(phase),
+            str(path),
+        ],
+        check=True,
     )
+
+
+def publish(name, period, path):
+    """Keep the rendered poster in a dedicated branch."""
+    blob = git("hash-object", "-w", str(path))
+    tree = git("mktree", "-z", stdin=f"100644 blob {blob}\tcity.gif\0")
     parent = []
     if git("ls-remote", "--heads", "origin", BRANCH):
         git("fetch", "--no-tags", "--depth=1", "origin", BRANCH)
@@ -154,7 +209,7 @@ def publish(name):
         tree,
         *parent,
         "-m",
-        f"City weather: {name}",
+        f"Moscow {period}: {name}",
     )
     git("push", "origin", f"{commit}:{BRANCH}")
     print("Published", name)
@@ -177,5 +232,19 @@ if __name__ == "__main__":
             if attempt == 2:
                 raise SystemExit("Previous image preserved.")
             time.sleep(2**attempt)
+    instant = datetime.now(timezone.utc)
+    period, phase = sky(instant)
+    print(
+        "Moscow",
+        instant.astimezone(MSK).isoformat(),
+        "sunrise/sunset",
+        *[t.strftime("%H:%M") for t in sun_times(instant)],
+        period,
+        "moon",
+        phase,
+    )
     if args.publish:
-        publish(chosen)
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "city.gif"
+            render(chosen, period, phase, image)
+            publish(chosen, period, image)
