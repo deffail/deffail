@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/deffail/deffail/profile-weather/city.gif?v=2" alt="deffail — ночной город, поезд над каналом и кот на крыше. Погода меняется автоматически." width="100%">
+<img src="https://raw.githubusercontent.com/deffail/deffail/refs/heads/profile-weather/city.gif" alt="deffail — ночной город, поезд над каналом и кот на крыше. Погода меняется автоматически." width="100%">
 
 <details>
 <summary>Погладить кота</summary>
