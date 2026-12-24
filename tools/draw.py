@@ -16,7 +16,8 @@ profiles = {
 }
 R = random.Random(67)
 ri = R.randint
-W, H = 512, 176
+W, H = 512, 232
+TOP = 28  # Scene coordinates run from -28 to 203.
 bg = Image.new("RGB", (W, H))
 
 
@@ -27,15 +28,15 @@ def target(im):
 
 def b(x, y, w, h, c):
     if w > 0 and h > 0:
-        d.rectangle((x, y, x + w - 1, y + h - 1), "#" + c)
+        d.rectangle((x, y + TOP, x + w - 1, y + TOP + h - 1), "#" + c)
 
 
 def ln(x, y, X, Y, c):
-    d.line((x, y, X, Y), "#" + c)
+    d.line((x, y + TOP, X, Y + TOP), "#" + c)
 
 
 def dot(x, y, c):
-    d.point((x, y), "#" + c)
+    d.point((x, y + TOP), "#" + c)
 
 
 def mix(a, c, k):
@@ -55,6 +56,7 @@ stops = [
 ]
 if not clear:
     stops = list(zip([p[0] for p in stops], profiles[mode]))
+stops.insert(0, (-TOP, mix("060820", stops[0][1], 0.32)))
 for (y, c), (z, e) in zip(stops, stops[1:]):
     for i in range(y, z):
         b(0, i, W, 1, mix(c, e, (i - y) / (z - y)))
@@ -74,13 +76,22 @@ for radius, c, div in [
         if radius == 30:
             color = mix("fffdd6", "ffcd82", (radius + y) / 60)
         else:
-            color = mix("%02x%02x%02x" % bg.getpixel((365, 80 + y)), c, div)
+            color = mix("%02x%02x%02x" % bg.getpixel((365, 80 + y + TOP)), c, div)
         b(365 - u, 80 + y, 2 * u + 1, 1, color)
 for i in range(125):
-    x, y = ri(0, W - 1), ri(0, 51)
+    x, y = ri(0, W - 1), ri(-TOP, 51)
     c = R.choice(["ffafab", "c088d5", "f7e6cc", "986ab9"])
     if clear:
         dot(x, y, c)
+
+if clear or snow:
+    night_rng = random.Random(408)
+    for i in range(90):
+        dot(
+            night_rng.randrange(W),
+            night_rng.randrange(-TOP, 19),
+            night_rng.choice(["745a96", "564677", "c796cb", "eed6e6"]),
+        )
 
 
 def cloud(x, y, length, h, c, edge):
@@ -127,6 +138,10 @@ if not clear:
         if mode == "fog" and y > 40:
             continue
         cloud(x, y, l, h, colors[j], mix(colors[j], colors[5], 0.3))
+    for x, y, l, h in [(-18, -5, 121, 13), (142, -11, 91, 5), (279, -8, 158, 13)]:
+        cloud(
+            x, y, l, h, mix("060820", colors[0], 0.6), mix(colors[0], colors[2], 0.38)
+        )
     R.setstate(saved)
     if mode in ("clouds", "snow"):
         for y in range(-22, 23):
@@ -216,7 +231,7 @@ if mode == "fog":
     for y in range(44, 144):
         for x in range(W):
             k = min(1, max(0, (y - 46 + 6 * sin(x / 40)) / 60))
-            c = "%02x%02x%02x" % bg.getpixel((x, y))
+            c = "%02x%02x%02x" % bg.getpixel((x, y + TOP))
             dot(x, y, mix(c, "daabc0", round(k * 9) / 11))
 if snow:
     for x, y, w in [
@@ -281,14 +296,10 @@ def train(t):
 
 fg = Image.new("RGBA", (W, H))
 target(fg)
-for x in range(0, 512, 12):
-    b(x, 163, 1, 14, ink)
-b(0, 162, W, 2, ink)
-b(0, 168, W, 1, ink)
 
 
 def roof(x, y, w):
-    b(x, y, w, 176 - y, ink)
+    b(x, y, w, H - TOP - y, ink)
     b(x, y, w, 2, "70406a")
     b(x, y + 3, w, 2, "352049")
     for i in range(0, w, 18):
@@ -313,13 +324,13 @@ for x in (191, 199, 230):
     b(x, 137, 3, 39, "3b2148")
     b(x, 137, 1, 38, lav)
 b(0, 169, 250, 7, "100e21")
-for x in (40, 113, 184, 239):
+for x in (40, 113, 184, 254):
     b(x, 92, 3, 26, ink)
     ln(x, 96, x + 21, 116, ink)
     ln(x - 16, 116, x, 98, ink)
-b(30, 99, 235, 3, ink)
-b(30, 100, 235, 1, "a13e66")
-b(30, 106, 235, 1, ink)
+b(30, 99, 264, 3, ink)
+b(30, 100, 264, 1, "a13e66")
+b(30, 106, 264, 1, ink)
 glyph = {
     "d": [
         "000011",
@@ -376,33 +387,33 @@ def title(a, z, c, pad=0):
             for i, bit in enumerate(row):
                 if bit == "1":
                     b(
-                        a + 5 * i - pad,
-                        z + 5 * j - pad,
-                        5 + pad * 2,
-                        (7 if l == "i" and j == 0 else 5) + pad * 2,
+                        a + 6 * i - pad,
+                        z + 6 * j - pad,
+                        6 + pad * 2,
+                        (8 if l == "i" and j == 0 else 6) + pad * 2,
                         c,
                     )
-        a += (len(row) + 1) * 5
+        a += (len(row) + 1) * 6
 
 
 for i in range(4, -1, -1):
-    title(40 + i, 49 + i, ink, 2)
+    title(40 + i, 40 + i, ink, 2)
 for i in range(4, 0, -1):
-    title(40 + i, 49 + i, "bb395b")
-title(40, 50, "ff8c56")
-title(40, 49, "fff2b0")
+    title(40 + i, 40 + i, "bb395b")
+title(40, 41, "ff8c56")
+title(40, 40, "fff2b0")
 for x, y, w in [
-    (60, 49, 10),
-    (45, 64, 15),
-    (80, 64, 20),
-    (120, 49, 15),
-    (150, 49, 15),
-    (175, 64, 20),
-    (205, 49, 10),
-    (220, 49, 10),
+    (64, 40, 12),
+    (46, 58, 18),
+    (88, 58, 24),
+    (136, 40, 18),
+    (172, 40, 18),
+    (202, 58, 24),
+    (238, 40, 12),
+    (256, 40, 12),
 ]:
     b(x, y, w, 1, "fffde1")
-b(237, 88, 26, 10, ink)
+b(273, 87, 21, 11, ink)
 
 
 def wire(x, y, X, Y, sag, c):
@@ -413,9 +424,9 @@ def wire(x, y, X, Y, sag, c):
 
 
 for y in [12, 16, 24]:
-    wire(397, y - 33, 518, y + 9, 13, ink)
-wire(-15, 9, 80, -3, 11, ink)
-wire(-2, 3, 105, -4, 12, ink)
+    wire(338, y - 63, 518, y + 9, 13, ink)
+wire(-15, 9, 123, -35, 11, ink)
+wire(-2, 3, 166, -34, 17, ink)
 for x, y in [(490, 21), (26, 60)]:
     b(x, y, 4, 157 - y, ink)
     b(x - 7, y + 6, 19, 2, ink)
@@ -434,6 +445,81 @@ for x in (445, 474):
         b(x + 3, 138 + k * 2, 12, 1, "372851")
 for x in range(367, 510, 19):
     b(x, 157, 12, 2, deep)
+
+
+# Riverside windows, fabric awning and a suspended coffee sign.
+for x in range(5, 184, 30):
+    b(x, 180, 25, 24, "412044")
+    b(x + 2, 182, 21, 21, "e87857")
+    b(x + 2, 182, 21, 12, "ffb65f")
+    b(x + 2, 182, 21, 3, "ffda86")
+    b(x + 10, 182, 2, 22, deep)
+    b(x, 189, 25, 2, deep)
+    b(x + 14, 196, 7, 8, "7b3450")
+    b(x + 15, 194, 5, 2, "45203b")
+for i in range(18):
+    c = "9c3754" if i % 2 == 0 else "ff9269"
+    for j in range(8):
+        b(i * 10 - j // 3, 169 + j, 10, 1, c)
+    b(i * 10 - 2, 177, 10, 3, "58203e" if i % 2 == 0 else "ae4953")
+    b(i * 10 - 1, 180, 8, 1, "3c193a")
+b(0, 168, 180, 1, "db615c")
+b(191, 164, 45, 2, "6b3756")
+for x in (205, 231):
+    b(x, 165, 1, 7, "a55061")
+b(201, 170, 35, 28, "57203e")
+b(202, 171, 33, 26, "ed6065")
+b(203, 172, 31, 24, "351934")
+b(210, 184, 14, 5, "ffad65")
+b(212, 189, 10, 2, "ffad65")
+b(224, 185, 4, 4, "ffad65")
+b(224, 186, 3, 2, "351934")
+b(209, 192, 18, 1, "ffe5a0")
+
+# Facing roof, small maintenance ladder and recessed lights.
+for x in range(367, 510, 24):
+    b(x, 169, 18, 30, "211637")
+    b(x + 2, 171, 14, 24, "311e48")
+    for j in range(4):
+        b(x + 2, 172 + 6 * j, 14, 2, "5b3467" if x % 3 else "a55679")
+    b(x + 6, 170, 2, 26, ink)
+for x in [374, 386]:
+    b(x, 153, 2, 52, "704069")
+    b(x + 1, 153, 1, 52, "361f46")
+for y in range(155, 205, 6):
+    b(376, y, 10, 1, "724069")
+b(388, 196, 130, 3, ink)
+b(388, 196, 130, 1, "422346")
+wire(367, 161, 519, 179, 12, ink)
+wire(367, 161, 519, 175, 8, ink)
+# Keep the quay rail in front of water and reflected train lights.
+for x in range(252, 365, 14):
+    b(x, 189, 2, 15, ink)
+b(250, 189, 111, 2, ink)
+b(250, 190, 111, 1, "723a67")
+b(250, 197, 111, 1, ink)
+b(250, 201, 111, 3, ink)
+if snow:
+    b(250, 188, 111, 2, "acbee2")
+    b(0, 167, 180, 2, "ceddf5")
+
+
+def river(im, t):
+    # Reflect the actual bridge and moving train at the waterline.
+    px = im.load()
+    for j in range(48):
+        k = TOP + 153 + j
+        dx = round(
+            (1 + j / 11) * sin(j * 3 + t * pi / 12) + 2 * sin(j * 0.8 - t * pi / 18)
+        )
+        sy = TOP + 152 - j
+        for x in range(250, 361):
+            r, g, blue = px[x + dx, sy]
+            px[x, k] = (r // 2 + 9, g * 2 // 5 + 6, blue // 2 + 26)
+    for i in range(44):
+        y = 154 + i * 29 % 44
+        x = 251 + i * 47 % 106 + round(3 * sin(t * pi / 24 + i))
+        b(x, y, 2 + i % 8, 1, ["261d44", "533567", "774467", "291c48"][i % 4])
 
 
 def cat(t):
@@ -486,8 +572,8 @@ def cat(t):
 
 rng = random.Random(826)
 particles = [
-    (rng.randrange(512), rng.randrange(200), rng.randrange(4), rng.random() * 6.28)
-    for _ in range(200)
+    (rng.randrange(512), rng.randrange(H + 24), rng.randrange(4), rng.random() * 6.28)
+    for _ in range(235)
 ]
 if snow:
     for x, y, w in [
@@ -496,15 +582,15 @@ if snow:
         (361, 148, 151),
         (445, 134, 23),
         (474, 134, 23),
-        (31, 99, 202),
-        (60, 49, 10),
-        (45, 64, 15),
-        (80, 64, 20),
-        (120, 49, 15),
-        (150, 49, 15),
-        (175, 64, 20),
-        (205, 49, 10),
-        (220, 49, 10),
+        (31, 99, 238),
+        (64, 40, 12),
+        (46, 58, 18),
+        (88, 58, 24),
+        (136, 40, 18),
+        (172, 40, 18),
+        (202, 58, 24),
+        (238, 40, 12),
+        (256, 40, 12),
     ]:
         b(x, y - 2, w, 2, "a4c4ef")
         b(x, y - 2, w, 1, "edf7ff")
@@ -528,9 +614,9 @@ def weather(t, near):
             if (z == 3) != near:
                 continue
             if snow:
-                p = (y + t * (2 if z >= 2 else 1) * 200 / 144) % 200
+                p = (y + t * (2 if z >= 2 else 1) * (H + 24) / 144) % (H + 24)
                 xx = round(x + 7 * sin(a + 2 * pi * t / 72) + p * 0.12) % W
-                yy = int(p) - 9
+                yy = int(p) - TOP - 9
                 b(
                     xx,
                     yy,
@@ -539,9 +625,9 @@ def weather(t, near):
                     ["899acd", "a6bfe4", "cfdffa", "fff7ee"][z],
                 )
             else:
-                p = (y + t * (5 + z) * 200 / 144) % 200
+                p = (y + t * (5 + z) * (H + 24) / 144) % (H + 24)
                 xx = int(x - p * (0.42 if mode == "storm" else 0.28)) % W
-                yy = int(p) - 10
+                yy = int(p) - TOP - 10
                 if near and 388 < xx < 434 and 87 < yy < 148:
                     continue
                 ln(
@@ -567,7 +653,7 @@ def draw(t):
     im = bg.copy()
     target(im)
     for i, (x, y) in enumerate(
-        [(55, 38), (183, 22), (327, 34), (379, 17), (133, 47), (263, 39), (101, 13)]
+        [(55, -12), (183, 22), (327, 34), (379, 17), (133, -6), (263, 39), (101, 13)]
     ):
         if not clear:
             continue
@@ -583,7 +669,7 @@ def draw(t):
         for i in range(min(25, 4 * a, 4 * (13 - a))):
             dot(
                 372 - 7 * a + i,
-                4 + 3 * a - int(0.43 * i),
+                -16 + 3 * a - int(0.43 * i),
                 mix("ffebce", "a65599", i / 25),
             )
     if t % 24 < 5:
@@ -592,27 +678,37 @@ def draw(t):
         c = mix("8461a3", "ffe5ff", 1 - abs(t - 33) / 6)
         d.line(
             [
-                (326, 0),
-                (339, 13),
-                (334, 20),
-                (349, 37),
-                (340, 37),
-                (352, 58),
-                (346, 66),
-                (357, 87),
+                (u, v + TOP)
+                for u, v in [
+                    (310, -TOP),
+                    (327, -16),
+                    (321, -8),
+                    (326, 0),
+                    (339, 13),
+                    (334, 20),
+                    (349, 37),
+                    (340, 37),
+                    (352, 58),
+                    (346, 66),
+                    (357, 87),
+                ]
             ],
             "#" + c,
             width=1,
         )
-        d.line([(345, 47), (329, 53), (327, 61), (315, 69)], "#" + c)
+        d.line(
+            [(u, v + TOP) for u, v in [(345, 47), (329, 53), (327, 61), (315, 69)]],
+            "#" + c,
+        )
     train(t)
     train(t - 144)
+    river(im, t)
     weather(t, False)
     im.paste(fg, mask=fg)
     target(im)
     if t % 24 < 15:
-        b(238, 89, 22, 5, "ff8757")
-        b(238, 89, 22, 2, "ffcf74")
+        b(274, 89, 17, 5, "ff8757")
+        b(274, 89, 17, 2, "ffcf74")
     if wet:
         b(410, 90, 2, 30, "110f27")
         b(411, 92, 1, 21, "cf7693")
@@ -624,6 +720,11 @@ def draw(t):
         for j in range(4):
             b(388 + j * 12, 97, 10, 2, "b43660")
         b(410, 82, 2, 3, "ffb397")
+    # The coffee sign puffs two curls of steam.
+    for x in (214, 219):
+        for j in range(6):
+            offset = round(sin((t + x) % 24 * pi / 12 - j * 0.9))
+            dot(x + offset, 181 - j, "ffdb94" if j < 4 else "df7963")
     cat(t)
     if snow:
         b(400, 128, 20, 3, "b6214c")
