@@ -483,12 +483,21 @@ def title(a, z, c, pad=0):
         a += (len(row) + 1) * 6
 
 
-for i in range(4, -1, -1):
-    title(40 + i, 40 + i, ink, 2)
-for i in range(4, 0, -1):
-    title(40 + i, 40 + i, "bb395b")
-title(40, 41, "ff8c56")
-title(40, 40, "fff2b0")
+def cursor(x, y, color, pad=0):
+    b(x - pad, y - pad, 26 + 2 * pad, 6 + 2 * pad, color)
+
+
+def raised_sign(shape, x, y):
+    """Use one edge, extrusion and face palette across the entire sign."""
+    for offset in range(4, -1, -1):
+        shape(x + offset, y + offset, ink, 2)
+    for offset in range(4, 0, -1):
+        shape(x + offset, y + offset, "bb395b")
+    shape(x, y + 1, "ff8c56")
+    shape(x, y, "fff2b0")
+
+
+raised_sign(title, 40, 40)
 for x, y, w in [
     (64, 40, 12),
     (46, 58, 18),
@@ -500,7 +509,7 @@ for x, y, w in [
     (256, 40, 12),
 ]:
     b(x, y, w, 1, "fffde1")
-b(271, 86, 30, 12, ink)
+
 
 
 def wire(x, y, X, Y, sag, c):
@@ -814,8 +823,8 @@ def draw(t):
     im.paste(fg, mask=fg)
     target(im)
     if t % 24 < 15:
-        b(273, 88, 26, 6, "ff8757")
-        b(273, 88, 26, 2, "ffcf74")
+        raised_sign(cursor, 274, 88)
+        b(274, 88, 26, 1, "fffde1")
     if wet:
         b(410, 90, 2, 30, "110f27")
         b(411, 92, 1, 21, "cf7693")
